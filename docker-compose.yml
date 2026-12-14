@@ -17,7 +17,8 @@ services:
       retries: 3
   flask:
     build:
-      context: ./flask/
+      context: .
+      dockerfile: flask/Dockerfile
       args:
         DOCKER_BUILDKIT: 1
     hostname: flask
@@ -63,8 +64,8 @@ services:
 
   worker:
     build:
-      context: ./flask/
-      dockerfile: Dockerfile_Worker
+      context: .
+      dockerfile: flask/Dockerfile_Worker
       args:
         DOCKER_BUILDKIT: 1
     hostname: worker

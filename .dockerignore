@@ -1,2 +1,5 @@
 **/.git
 chromadb-data/
+static/
+.env
+.venv/
