@@ -1,0 +1,23 @@
+[project]
+name = "chromadb-photo-organizer"
+version = "0.1.0"
+description = "A photo similarity and organization tool leveraging the chromadb vector database"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "chromadb",
+    "einops",
+    "flask",
+    "flask-compress",
+    "gunicorn",
+    "humanize",
+    "numpy",
+    "open-clip-torch",
+    "pillow",
+    "redis",
+    "rq",
+    "torch",
+    "transformers",
+    "umap-learn",
+]

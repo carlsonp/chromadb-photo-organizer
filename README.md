@@ -63,6 +63,15 @@ Local development and testing
 docker compose -f docker-compose-dev.yml up -d --build
 ```
 
+Python dependencies are managed with [uv](https://docs.astral.sh/uv/) using the
+`pyproject.toml` and `uv.lock` files at the root of the repository.  Both the
+flask and worker Docker images install their dependencies from this single uv
+project.  To work with the Python code locally:
+
+```shell
+uv sync
+```
+
 For file formatting and cleanup
 
 ```shell
