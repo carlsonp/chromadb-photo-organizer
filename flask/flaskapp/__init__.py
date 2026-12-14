@@ -26,6 +26,23 @@ q = Queue(connection=Redis(host="valkey", port=6379))
 
 embedding_function = OpenCLIPEmbeddingFunction()
 
+STATIC_IMAGE_ROOT = Path("/static/images").resolve()
+
+
+def is_static_image(value):
+    """Return True only if value resolves to an existing file under /static/images.
+
+    Resolving first neutralizes traversal tricks like '/static/../etc/passwd'
+    and symlinks that would otherwise pass a naive startswith('/static') check.
+    """
+    if not value:
+        return False
+    try:
+        resolved = Path(value).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return resolved.is_file() and resolved.is_relative_to(STATIC_IMAGE_ROOT)
+
 
 def create_app():
     app = Flask(__name__, instance_relative_config=True, static_folder="/static/")
@@ -266,18 +283,18 @@ def create_app():
             # finds images that are similar to a provided image
             client = chromadb.HttpClient(host="chromadb", port=8000)
             collection = client.get_or_create_collection(
-                name="chromadb-photo-organizer", embedding_function=embedding_function
+                name="chromadb-photo-organizer",
+                embedding_function=embedding_function,
+                data_loader=ImageLoader(),
             )
 
-            if not Path(
-                request.args.get("similar")
-            ).is_absolute() or not request.args.get("similar").startswith("/static"):
+            if not is_static_image(request.args.get("similar")):
                 return "Bad path"
             query_image = np.array(Image.open(request.args.get("similar")))
 
             # https://docs.trychroma.com/usage-guide#querying-a-collection
             retrieved = collection.query(
-                query_images=[query_image], include=["data", "metadatas"], n_results=8
+                query_images=[query_image], include=["metadatas", "uris"], n_results=8
             )
 
             return render_template(
@@ -594,13 +611,10 @@ def create_app():
     @app.route("/favorite")
     def favorite():
         try:
-            # basic defensive check against relative paths
+            # basic defensive check against path traversal
             for arg in ["upvote", "downvote", "favorite"]:
-                if request.args.get(arg):
-                    if not Path(
-                        request.args.get(arg)
-                    ).is_absolute() or not request.args.get(arg).startswith("/static"):
-                        return "Bad path"
+                if request.args.get(arg) and not is_static_image(request.args.get(arg)):
+                    return "Bad path"
 
             # favorite images and see other images that are similar to it
             client = chromadb.HttpClient(host="chromadb", port=8000)
