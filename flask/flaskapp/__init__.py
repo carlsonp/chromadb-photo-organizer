@@ -210,24 +210,27 @@ def create_app():
             )
 
             retrieved = collection.get(ids=[request.form["id"]], include=["metadatas"])
-            if request.form["tag"] not in retrieved["metadatas"][0]["tags"].split(","):
-                if retrieved["metadatas"][0]["tags"] == "":
-                    retrieved["metadatas"][0]["tags"] = request.form["tag"].replace(
-                        ",", ""
-                    )
-                else:
-                    retrieved["metadatas"][0]["tags"] = (
-                        retrieved["metadatas"][0]["tags"]
-                        + ","
-                        + request.form["tag"].replace(",", "")
-                    )
+            if not retrieved["ids"]:
+                return "Image not found"
 
-                collection.update(
-                    ids=[request.form["id"]], metadatas=retrieved["metadatas"]
-                )
-                return "Tag added"
-            else:
+            new_tag = request.form["tag"].strip()
+            if not new_tag or "," in new_tag:
+                return "Tag cannot be empty or contain commas"
+
+            # compare and store as discrete tokens so tags can't be
+            # substrings of one another (e.g. 'cat' vs 'category')
+            existing_tags = [
+                t for t in retrieved["metadatas"][0].get("tags", "").split(",") if t
+            ]
+            if new_tag in existing_tags:
                 return "Tag already exists"
+
+            existing_tags.append(new_tag)
+            retrieved["metadatas"][0]["tags"] = ",".join(existing_tags)
+            collection.update(
+                ids=[request.form["id"]], metadatas=retrieved["metadatas"]
+            )
+            return "Tag added"
         except Exception as e:
             app.logger.error(e)
             return "Failure adding tag"
@@ -242,39 +245,34 @@ def create_app():
             )
 
             retrieved = collection.get(ids=[request.form["id"]], include=["metadatas"])
-            if request.form["tag"] in retrieved["metadatas"][0]["tags"]:
-                retrieved["metadatas"][0]["tags"] = retrieved["metadatas"][0][
-                    "tags"
-                ].replace(request.form["tag"], "")
-                if ",," in retrieved["metadatas"][0]["tags"]:
-                    retrieved["metadatas"][0]["tags"] = retrieved["metadatas"][0][
-                        "tags"
-                    ].replace(",,", ",")
-                if retrieved["metadatas"][0]["tags"].startswith(","):
-                    retrieved["metadatas"][0]["tags"] = retrieved["metadatas"][0][
-                        "tags"
-                    ][1:]
-                if retrieved["metadatas"][0]["tags"].endswith(","):
-                    retrieved["metadatas"][0]["tags"] = retrieved["metadatas"][0][
-                        "tags"
-                    ][:1]
-                if retrieved["metadatas"][0]["tags"] == ",":
-                    retrieved["metadatas"][0]["tags"] = ""
+            if not retrieved["ids"]:
+                return "Image not found"
 
-                collection.update(
-                    ids=[request.form["id"]], metadatas=retrieved["metadatas"]
-                )
-                # force HTTPS overwise it defaults to HTTP
-                return redirect(
-                    url_for(
-                        "favorite",
-                        favorite=request.form["id"],
-                        _scheme="https",
-                        _external=True,
-                    )
-                )
-            else:
+            # remove the tag as a discrete token; a plain str.replace() would
+            # also destroy substrings of other tags (e.g. 'cat' in 'category')
+            # and left malformed commas behind
+            tag_to_delete = request.form["tag"]
+            existing_tags = [
+                t for t in retrieved["metadatas"][0].get("tags", "").split(",") if t
+            ]
+            if tag_to_delete not in existing_tags:
                 return "Tag doesn't exist"
+
+            retrieved["metadatas"][0]["tags"] = ",".join(
+                t for t in existing_tags if t != tag_to_delete
+            )
+            collection.update(
+                ids=[request.form["id"]], metadatas=retrieved["metadatas"]
+            )
+            # force HTTPS overwise it defaults to HTTP
+            return redirect(
+                url_for(
+                    "favorite",
+                    favorite=request.form["id"],
+                    _scheme="https",
+                    _external=True,
+                )
+            )
         except Exception as e:
             app.logger.error(e)
             return "Failure removing tag"
