@@ -4,20 +4,20 @@ version = "0.1.0"
 description = "A photo similarity and organization tool leveraging the chromadb vector database"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
-    "chromadb",
-    "einops",
-    "flask",
-    "flask-compress",
-    "gunicorn",
-    "humanize",
-    "numpy",
-    "open-clip-torch",
-    "pillow",
-    "redis",
-    "rq",
-    "torch",
-    "transformers",
-    "umap-learn",
+    "chromadb>=1.5.9",
+    "einops>=0.8.2",
+    "flask>=3.1.3",
+    "flask-compress>=1.26",
+    "gunicorn>=27.0.1",
+    "humanize>=4.17.0",
+    "numpy>=2.5.5",
+    "open-clip-torch>=4.3.0",
+    "pillow>=13.0.0",
+    "redis>=8.2.0",
+    "rq>=3.1.0",
+    "torch>=2.15.0",
+    "transformers>=5.27.1",
+    "umap-learn>=0.6.0",
 ]
