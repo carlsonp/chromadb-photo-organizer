@@ -161,7 +161,13 @@ def create_app():
             )
 
             query = request.values.get("search")
-            page = int(request.values.get("page", 1))
+            try:
+                page = int(request.values.get("page", 1))
+            except (TypeError, ValueError):
+                page = 1
+            # clamp so negative/zero pages can't produce negative slice
+            # indices, which silently return wrong or empty results
+            page = max(1, page)
             per_page = 8 # number of images per search result page
             max_results = 40 # fetch up to 5 pages worth
 
@@ -322,7 +328,14 @@ def create_app():
             image_uris = []
             for img in get_imgs("/static/images/", []):
                 image_uris.append(img)
-            randomlyselected = random.sample(image_uris, 4)
+            # sample() raises ValueError when the population is smaller
+            # than the sample size
+            randomlyselected = random.sample(image_uris, min(4, len(image_uris)))
+
+            if not randomlyselected:
+                return render_template(
+                    "results.html", ids=[], imageuris=[], metadatas=[]
+                )
 
             # https://docs.trychroma.com/usage-guide#querying-a-collection
             retrieved = collection.get(
@@ -354,15 +367,20 @@ def create_app():
             # https://docs.trychroma.com/usage-guide#querying-a-collection
             # https://docs.trychroma.com/usage-guide#using-where-filters
 
+            # whitelist the operator instead of interpolating the raw query
+            # parameter straight into the where clause
+            operator_map = {"gt": "$gt", "lt": "$lt", "eq": "$eq"}
+            conditional = request.args.get("conditional")
+            if conditional not in operator_map:
+                return "Bad filter"
+            try:
+                value = int(request.args.get("value"))
+            except (TypeError, ValueError):
+                return "Bad value"
+
             retrieved = collection.get(
                 include=["metadatas", "uris"],
-                where={
-                    "favoritecount": {
-                        f"${request.args.get('conditional')}": int(
-                            request.args.get("value")
-                        )
-                    }
-                },
+                where={"favoritecount": {operator_map[conditional]: value}},
             )
             if len(retrieved["ids"]) >= 8:
                 max_results = 8
@@ -379,8 +397,8 @@ def create_app():
                 ids=[retrieved["ids"][i] for i in filtered_index],
                 imageuris=[retrieved["uris"][i] for i in filtered_index],
                 metadatas=[retrieved["metadatas"][i] for i in filtered_index],
-                conditional=request.args.get("conditional"),
-                value=request.args.get("value"),
+                conditional=conditional,
+                value=value,
             )
 
         except Exception as e:
@@ -503,7 +521,7 @@ def create_app():
 
             # grab top 16, but sample that randomly down to 8 results
             candidates = results[:16]
-            top = random.sample(candidates, 8)
+            top = random.sample(candidates, min(8, len(candidates)))
 
             return render_template(
                 "results.html",
@@ -632,6 +650,8 @@ def create_app():
                     retrieved = collection.get(
                         ids=[request.args.get(t)], include=["metadatas"]
                     )
+                    if not retrieved["ids"]:
+                        return "Image not found"
                     if t == "downvote":
                         retrieved["metadatas"][0]["favoritecount"] = (
                             retrieved["metadatas"][0]["favoritecount"] - 1
@@ -656,29 +676,46 @@ def create_app():
                 retrieved = collection.query(
                     query_images=[query_image], include=["metadatas"], n_results=6
                 )
-                img = retrieved["ids"][0][random.randint(1, 5)]
+                similar_ids = retrieved["ids"][0]
+                # randint(1, 5) would IndexError on small result sets; skip the
+                # first result (the searched-for image) only when there is one
+                img = (
+                    random.choice(similar_ids[1:])
+                    if len(similar_ids) > 1
+                    else similar_ids[0]
+                )
             else:
                 # randomly select an image if nothing is passed in or we downvoted an image
                 image_uris = []
                 for img in get_imgs("/static/images/", []):
                     image_uris.append(img)
-                img = random.sample(image_uris, 1)[0]
+                if not image_uris:
+                    return "No images available"
+                img = random.choice(image_uris)
 
             retrieved = collection.get(ids=[img], include=["metadatas", "uris"])
+            if not retrieved["ids"]:
+                return "Image not found"
 
             # get image EXIF metadata if it exists
-            img = Image.open(retrieved["ids"][0])
             img_exif = {}
-            for tag_id in img.getexif():
-                tag = TAGS.get(tag_id, tag_id)
-                img_exif.update({tag: img.getexif().get(tag_id)})
+            try:
+                with Image.open(retrieved["ids"][0]) as img_file:
+                    exif = img_file.getexif()
+                    for tag_id in exif:
+                        tag = TAGS.get(tag_id, tag_id)
+                        img_exif[tag] = exif.get(tag_id)
+            except (OSError, ValueError):
+                pass
             if not img_exif:
                 img_exif = None
 
-            # reorder metadata dictionary
+            # reorder metadata dictionary (.get with a default keeps older
+            # items that lack caption/tags from raising KeyError, and the
+            # templates expect strings rather than None)
             desired_order_list = ["favoritecount", "caption", "tags", "relative_path"]
             reordered_dict = {
-                k: retrieved["metadatas"][0][k] for k in desired_order_list
+                k: retrieved["metadatas"][0].get(k, "") for k in desired_order_list
             }
             retrieved["metadatas"][0] = reordered_dict
 
