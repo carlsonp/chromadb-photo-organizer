@@ -155,7 +155,9 @@ def create_app():
         try:
             client = chromadb.HttpClient(host="chromadb", port=8000)
             collection = client.get_or_create_collection(
-                name="chromadb-photo-organizer", embedding_function=embedding_function
+                name="chromadb-photo-organizer",
+                embedding_function=embedding_function,
+                data_loader=ImageLoader(),
             )
 
             query = request.values.get("search")
@@ -165,7 +167,7 @@ def create_app():
 
             retrieved = collection.query(
                 query_texts=[query],
-                include=["data", "metadatas"],
+                include=["metadatas", "uris"],
                 n_results=max_results,
             )
 
@@ -325,7 +327,9 @@ def create_app():
             randomlyselected = random.sample(image_uris, 4)
 
             # https://docs.trychroma.com/usage-guide#querying-a-collection
-            retrieved = collection.get(ids=randomlyselected, include=["metadatas"])
+            retrieved = collection.get(
+                ids=randomlyselected, include=["metadatas", "uris"]
+            )
 
             return render_template(
                 "results.html",
@@ -619,7 +623,9 @@ def create_app():
             # favorite images and see other images that are similar to it
             client = chromadb.HttpClient(host="chromadb", port=8000)
             collection = client.get_or_create_collection(
-                name="chromadb-photo-organizer", embedding_function=embedding_function
+                name="chromadb-photo-organizer",
+                embedding_function=embedding_function,
+                data_loader=ImageLoader(),
             )
 
             # upvote or downvote if needed
@@ -660,7 +666,7 @@ def create_app():
                     image_uris.append(img)
                 img = random.sample(image_uris, 1)[0]
 
-            retrieved = collection.get(ids=[img], include=["metadatas"])
+            retrieved = collection.get(ids=[img], include=["metadatas", "uris"])
 
             # get image EXIF metadata if it exists
             img = Image.open(retrieved["ids"][0])
